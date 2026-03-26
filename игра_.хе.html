@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Конфетная игра</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #2d2418; min-height: 100vh; }
+        .game-wrapper { width: 100%; max-width: 550px; margin: 0 auto; background: #5a3e2e; min-height: 100vh; position: relative; }
+        .overlay { background: rgba(0,0,0,0.4); min-height: 100vh; padding: 16px 12px 80px 12px; }
+        .stats-bar { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); border-radius: 60px; padding: 10px 20px; margin-bottom: 20px; color: white; font-weight: bold; flex-wrap: wrap; gap: 10px; }
+        .score-box, .rounds-box { background: #ffd966; color: #5a3e1b; padding: 6px 14px; border-radius: 40px; font-size: 1rem; }
+        .lives-box { display: flex; gap: 6px; font-size: 1.5rem; }
+        .action-buttons { display: flex; gap: 12px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap; }
+        .btn { border: none; background: #ffc107; color: #3e2a1f; font-weight: bold; padding: 10px 20px; border-radius: 40px; font-size: 1rem; cursor: pointer; transition: 0.1s linear; box-shadow: 0 3px 0 #b97f10; font-family: inherit; }
+        .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #b97f10; }
+        .btn-danger { background: #e67e22; color: white; box-shadow: 0 3px 0 #b45f1b; }
+        .btn-success { background: #2ecc71; color: white; box-shadow: 0 3px 0 #229954; }
+        .candies-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0; }
+        .candy { aspect-ratio: 1/1; background: rgba(255,240,200,0.95); border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 12px rgba(0,0,0,0.2); border: 2px solid #f1c40f; font-size: 2rem; }
+        .candy.highlight-green { background: #2ecc71; border: 3px solid #27ae60; box-shadow: 0 0 15px #2ecc71; }
+        .candy.highlight-red { background: #e74c3c; border: 3px solid #c0392b; box-shadow: 0 0 15px #e74c3c; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: #fff5e6; max-width: 90%; width: 320px; border-radius: 40px; padding: 20px; text-align: center; max-height: 80vh; overflow-y: auto; }
+        .shop-item { display: flex; align-items: center; gap: 12px; margin: 15px 0; padding: 10px; background: #f0e0ce; border-radius: 30px; }
+        .shop-emoji { font-size: 2.5rem; width: 50px; text-align: center; }
+        .shop-info { flex: 1; text-align: left; }
+        .buy-btn { background: #f39c12; border: none; padding: 6px 12px; border-radius: 30px; font-weight: bold; cursor: pointer; }
+        .ad-banner { position: fixed; bottom: 0; left: 0; width: 100%; background: #000; color: white; text-align: center; padding: 8px; font-size: 12px; z-index: 500; background: rgba(0,0,0,0.85); }
+        footer { font-size: 12px; text-align: center; margin-top: 20px; color: white; text-shadow: 1px 1px 0 black; }
+        .message-popup { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: gold; padding: 8px 16px; border-radius: 30px; font-size: 14px; z-index: 600; white-space: nowrap; font-weight: bold; }
+        .round-pot { background: #2c3e50; border-radius: 30px; padding: 8px 16px; text-align: center; margin-bottom: 15px; color: #f1c40f; font-weight: bold; }
+        .settings-row { margin: 15px 0; display: flex; justify-content: space-between; align-items: center; }
+        .toggle-switch { width: 50px; height: 24px; background: #ccc; border-radius: 30px; cursor: pointer; position: relative; transition: 0.2s; }
+        .toggle-switch.active { background: #2ecc71; }
+        .toggle-switch::after { content: ""; width: 20px; height: 20px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 4px; transition: 0.2s; }
+        .toggle-switch.active::after { left: 26px; }
+    </style>
+</head>
+<body>
+<div class="game-wrapper">
+    <div class="overlay">
+        <div class="stats-bar">
+            <div class="score-box">🏆 ОЧКИ: <span id="totalScore">0</span></div>
+            <div class="lives-box" id="livesContainer">❤️ ❤️ ❤️</div>
+            <div class="rounds-box">🎲 РАУНД: <span id="roundCounter">0</span></div>
+        </div>
+        <div class="round-pot">
+            💰 В КОПИЛКЕ: <span id="currentRoundPot">0</span> 
+            <span id="bonusIndicator" style="font-size:12px;"></span>
+        </div>
+        <div class="action-buttons">
+            <button class="btn" id="shopBtn">🏪 МАГАЗИН</button>
+            <button class="btn" id="settingsBtn">⚙️ НАСТРОЙКИ</button>
+            <button class="btn btn-success" id="cashOutBtn">💰 ЗАБРАТЬ</button>
+            <button class="btn btn-danger" id="resetGameBtn">🔄 НОВЫЙ РАУНД</button>
+        </div>
+        <div class="candies-grid" id="candiesGrid"></div>
+        <footer>🍬 10 заражённых 💀 отнимают жизнь. Собери все безопасные!</footer>
+    </div>
+</div>
+<div id="adBanner" class="ad-banner">📱 РЕКЛАМНЫЙ БАННЕР</div>
+<div id="shopModal" class="modal"><div class="modal-content"><h3>🍭 МАГАЗИН БОНУСОВ</h3><p>Активный бонус: <strong id="activeBonusName">Нет</strong></p><div id="shopItemsList"></div><button class="btn" id="closeShop">ЗАКРЫТЬ</button></div></div>
+<div id="settingsModal" class="modal"><div class="modal-content"><h3>⚙️ НАСТРОЙКИ</h3><div class="settings-row"><span>📺 ПОКАЗЫВАТЬ РЕКЛАМУ</span><div id="adToggle" class="toggle-switch active"></div></div><button class="btn" id="closeSettings">ЗАКРЫТЬ</button></div></div>
+
+<script>
+    const TOTAL_CANDIES = 20;
+    const START_LIVES = 3;
+    const INFECTED_COUNT = 10;  // 10 заражённых — половина!
+    
+    const BONUSES = {
+        none: { name: "Нет бонуса", multiplier: 1, cost: 0, emoji: "❌" },
+        x1_5: { name: "×1.5", multiplier: 1.5, cost: 150, emoji: "⭐" },
+        x2: { name: "×2", multiplier: 2, cost: 300, emoji: "🌟🌟" },
+        x5: { name: "×5", multiplier: 5, cost: 1000, emoji: "🌟🌟🌟🌟🌟" }
+    };
+
+    let gameState = {
+        totalScore: 0,
+        currentLives: START_LIVES,
+        roundNumber: 0,
+        activeBonus: "none",
+        currentRoundActive: true,
+        candies: [],
+        roundPot: 0,
+        gameLocked: false,
+        roundsPlayedForAd: 0,
+        adsEnabled: true
+    };
+
+    const totalScoreSpan = document.getElementById('totalScore');
+    const livesContainer = document.getElementById('livesContainer');
+    const roundCounterSpan = document.getElementById('roundCounter');
+    const candiesGrid = document.getElementById('candiesGrid');
+    const currentRoundPotSpan = document.getElementById('currentRoundPot');
+    const bonusIndicator = document.getElementById('bonusIndicator');
+    const adBanner = document.getElementById('adBanner');
+    const adToggle = document.getElementById('adToggle');
+
+    function showMessage(text) {
+        let msg = document.querySelector('.message-popup');
+        if (msg) msg.remove();
+        msg = document.createElement('div');
+        msg.className = 'message-popup';
+        msg.innerText = text;
+        document.body.appendChild(msg);
+        setTimeout(() => msg.remove(), 1500);
+    }
+
+    function playPopSound() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.value = 880;
+            gain.gain.value = 0.12;
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.2);
+            osc.stop(audioCtx.currentTime + 0.2);
+            audioCtx.resume();
+        } catch(e) {}
+    }
+
+    function updateUI() {
+        totalScoreSpan.innerText = Math.floor(gameState.totalScore);
+        let hearts = "";
+        for (let i = 0; i < gameState.currentLives; i++) hearts += "❤️ ";
+        for (let i = gameState.currentLives; i < START_LIVES; i++) hearts += "🖤 ";
+        livesContainer.innerHTML = hearts.trim() || "💀";
+        roundCounterSpan.innerText = gameState.roundNumber;
+        currentRoundPotSpan.innerText = gameState.roundPot;
+        const bonus = BONUSES[gameState.activeBonus];
+        bonusIndicator.innerHTML = bonus.name !== "Нет бонуса" ? `🎁 ${bonus.name}` : "";
+        if (!gameState.adsEnabled) adBanner.style.display = "none";
+        else adBanner.style.display = "block";
+    }
+
+    function createNewCandies() {
+        let candiesArr = new Array(TOTAL_CANDIES).fill(false);
+        let infectedPositions = [];
+        while (infectedPositions.length < INFECTED_COUNT) {
+            let pos = Math.floor(Math.random() * TOTAL_CANDIES);
+            if (!infectedPositions.includes(pos)) infectedPositions.push(pos);
+        }
+        for (let pos of infectedPositions) candiesArr[pos] = true;
+        return candiesArr;
+    }
+
+    function initNewRound() {
+        gameState.candies = createNewCandies();
+        gameState.currentRoundActive = true;
+        gameState.gameLocked = false;
+        gameState.roundPot = 0;
+        renderCandies();
+        updateUI();
+    }
+
+    function renderCandies() {
+        candiesGrid.innerHTML = "";
+        for (let i = 0; i < TOTAL_CANDIES; i++) {
+            const candyDiv = document.createElement('div');
+            candyDiv.className = 'candy';
+            candyDiv.innerHTML = '<span>🍬</span>';
+            candyDiv.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!gameState.currentRoundActive || gameState.gameLocked) return;
+                onCandyClick(i, candyDiv);
+            });
+            candiesGrid.appendChild(candyDiv);
+        }
+    }
+
+    function onCandyClick(index, candyElement) {
+        if (gameState.gameLocked) return;
+        playPopSound();
+        const isInfected = gameState.candies[index];
+        gameState.gameLocked = true;
+        
+        if (!isInfected) {
+            candyElement.classList.add('highlight-green');
+            gameState.roundPot++;
+            updateUI();
+            showMessage(`🍬 Безопасная! +1 в копилку`);
+            gameState.candies[index] = null;
+            candyElement.style.visibility = "hidden";
+            candyElement.style.pointerEvents = "none";
+            gameState.gameLocked = false;
+            const remaining = gameState.candies.filter(c => c !== null).length;
+            if (remaining === 0) cashOutRound(true);
+        } else {
+            candyElement.classList.add('highlight-red');
+            gameState.currentLives--;
+            updateUI();
+            showMessage(`💀 ЗАРАЖЁННАЯ! -1 жизнь`);
+            gameState.candies[index] = null;
+            candyElement.style.visibility = "hidden";
+            candyElement.style.pointerEvents = "none";
+            if (gameState.currentLives <= 0) {
+                endRound(false);
+            } else {
+                gameState.gameLocked = false;
+                const remaining = gameState.candies.filter(c => c !== null).length;
+                if (remaining === 0) cashOutRound(true);
+            }
+        }
+    }
+
+    function cashOutRound(isAutoComplete = false) {
+        if (!gameState.currentRoundActive) return;
+        const multiplier = BONUSES[gameState.activeBonus].multiplier;
+        const earned = Math.floor(gameState.roundPot * multiplier);
+        gameState.totalScore += earned;
+        showMessage(`💰 Заработано ${earned} очков! (${gameState.roundPot} × ${multiplier})`);
+        gameState.currentRoundActive = false;
+        gameState.gameLocked = true;
+        gameState.roundNumber++;
+        gameState.roundsPlayedForAd++;
+        updateUI();
+        if (gameState.adsEnabled && gameState.roundsPlayedForAd >= 20) {
+            gameState.roundsPlayedForAd = 0;
+            showFullscreenAd();
+        } else {
+            setTimeout(() => resetRoundAfterFinish(), 1200);
+        }
+    }
+
+    function endRound(win) {
+        if (!gameState.currentRoundActive) return;
+        gameState.currentRoundActive = false;
+        gameState.gameLocked = true;
+        gameState.roundNumber++;
+        gameState.roundsPlayedForAd++;
+        updateUI();
+        if (gameState.adsEnabled && gameState.roundsPlayedForAd >= 20) {
+            gameState.roundsPlayedForAd = 0;
+            showFullscreenAd();
+        } else {
+            setTimeout(() => resetRoundAfterFinish(), 1200);
+        }
+        if (!win && gameState.currentLives <= 0) {
+            gameState.currentLives = START_LIVES;
+            updateUI();
+        }
+    }
+    
+    function showFullscreenAd() {
+        if (!gameState.adsEnabled) { resetRoundAfterFinish(); return; }
+        const adModal = document.createElement('div');
+        adModal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);z-index:2000;display:flex;justify-content:center;align-items:center;flex-direction:column;';
+        adModal.innerHTML = `<div style="background:white;padding:25px;border-radius:40px;text-align:center;"><h3>📺 РЕКЛАМА</h3><p>Полноэкранная реклама<br>(AdMob Interstitial)</p><button id="closeAdBtn" style="margin-top:15px;padding:10px 25px;border-radius:30px;background:#ffc107;border:none;">ЗАКРЫТЬ</button></div>`;
+        document.body.appendChild(adModal);
+        document.getElementById('closeAdBtn').addEventListener('click', () => { adModal.remove(); resetRoundAfterFinish(); });
+    }
+    
+    function resetRoundAfterFinish() {
+        if (gameState.currentLives <= 0) gameState.currentLives = START_LIVES;
+        gameState.candies = createNewCandies();
+        gameState.currentRoundActive = true;
+        gameState.gameLocked = false;
+        gameState.roundPot = 0;
+        renderCandies();
+        updateUI();
+    }
+
+    function resetRoundOnly() {
+        if (gameState.currentRoundActive) {
+            if (confirm("Начать новый раунд? Текущие очки в копилке будут потеряны.")) {
+                gameState.candies = createNewCandies();
+                gameState.currentRoundActive = true;
+                gameState.gameLocked = false;
+                gameState.roundPot = 0;
+                renderCandies();
+                updateUI();
+                showMessage("🔄 Новый раунд!");
+            }
+        } else {
+            gameState.candies = createNewCandies();
+            gameState.currentRoundActive = true;
+            gameState.gameLocked = false;
+            gameState.roundPot = 0;
+            renderCandies();
+            updateUI();
+            showMessage("🔄 Новый раунд!");
+        }
+    }
+    
+    function renderShop() {
+        const container = document.getElementById('shopItemsList');
+        container.innerHTML = '';
+        for (let [key, bonus] of Object.entries(BONUSES)) {
+            if (key === 'none') continue;
+            const div = document.createElement('div');
+            div.className = 'shop-item';
+            div.innerHTML = `<div class="shop-emoji">${bonus.emoji}</div><div class="shop-info"><strong>${bonus.name}</strong><br>Стоимость: ${bonus.cost} очков</div><button class="buy-btn" data-key="${key}">Купить</button>`;
+            container.appendChild(div);
+        }
+        document.querySelectorAll('.buy-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const key = btn.getAttribute('data-key');
+                const bonus = BONUSES[key];
+                if (gameState.totalScore >= bonus.cost) {
+                    gameState.totalScore -= bonus.cost;
+                    gameState.activeBonus = key;
+                    updateUI();
+                    document.getElementById('activeBonusName').innerText = BONUSES[gameState.activeBonus].name;
+                    showMessage(`✅ Активен бонус ${bonus.name}!`);
+                    renderShop();
+                } else showMessage(`❌ Не хватает очков!`);
+            });
+        });
+    }
+    
+    function init() {
+        initNewRound();
+        renderShop();
+        document.getElementById('activeBonusName').innerText = "Нет бонуса";
+        document.getElementById('shopBtn').onclick = () => { renderShop(); document.getElementById('shopModal').style.display = 'flex'; };
+        document.getElementById('settingsBtn').onclick = () => { document.getElementById('settingsModal').style.display = 'flex'; };
+        document.getElementById('resetGameBtn').onclick = () => resetRoundOnly();
+        document.getElementById('cashOutBtn').onclick = () => { if(gameState.currentRoundActive) cashOutRound(); else showMessage("Раунд уже завершён!"); };
+        document.getElementById('closeShop').onclick = () => document.getElementById('shopModal').style.display = 'none';
+        document.getElementById('closeSettings').onclick = () => document.getElementById('settingsModal').style.display = 'none';
+        adToggle.addEventListener('click', () => {
+            gameState.adsEnabled = !gameState.adsEnabled;
+            if (gameState.adsEnabled) adToggle.classList.add('active');
+            else adToggle.classList.remove('active');
+            updateUI();
+        });
+        window.onclick = (e) => {
+            if (e.target === document.getElementById('shopModal')) document.getElementById('shopModal').style.display = 'none';
+            if (e.target === document.getElementById('settingsModal')) document.getElementById('settingsModal').style.display = 'none';
+        };
+    }
+    init();
+</script>
+</body>
+</html>
